@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Co-op Push Control — Two-Car Vision & Telemetry</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182133;
+      --border: #25324a;
+      --text: #e6edf7;
+      --muted: #8fa1bd;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.4;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .brand span {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .status-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .pill.connected .dot {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .pill.disconnected .dot {
+      background: var(--danger);
+    }
+
+    .host-config {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .host-config input {
+      width: 165px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 1020px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .video-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #06080d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .video-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(6, 8, 13, 0.88);
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .video-fallback.hidden {
+      display: none;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.05s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: #202c44;
+      border-color: #36496b;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.primary {
+      background: rgba(34, 197, 94, 0.16);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #86efac;
+    }
+
+    button.primary:hover {
+      background: rgba(34, 197, 94, 0.25);
+    }
+
+    button.warn {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.5);
+      color: #fcd34d;
+    }
+
+    button.warn:hover {
+      background: rgba(245, 158, 11, 0.25);
+    }
+
+    button.danger {
+      background: rgba(239, 68, 68, 0.18);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fca5a5;
+    }
+
+    button.danger:hover {
+      background: rgba(239, 68, 68, 0.28);
+    }
+
+    button.active-target {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+
+    .drive-layout {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    @media (max-width: 560px) {
+      .drive-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 54px);
+      grid-template-rows: repeat(3, 46px);
+      gap: 6px;
+    }
+
+    .dpad .empty {
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .metric {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+
+    .metric .label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .metric .val {
+      margin-top: 3px;
+      font-family: var(--mono);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .radar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    canvas#arenaCanvas {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: block;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .log-box {
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      height: 190px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      color: #cbd5e1;
+    }
+
+    .log-line {
+      padding: 2px 0;
+      border-bottom: 1px solid rgba(37, 50, 74, 0.35);
+    }
+
+    .log-line:last-child {
+      border-bottom: none;
+    }
+
+    .hint {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <h1>Two-Car Co-op Push Dashboard</h1>
+        <span>ArUco Vision (DICT_4X4_50) + ESP-NOW Assist + Live Telemetry</span>
+      </div>
+    </div>
+
+    <div class="status-group">
+      <div id="wsPill" class="pill disconnected">
+        <span class="dot"></span>
+        <span id="wsText">WS Disconnected</span>
+      </div>
+      <div class="pill">
+        <span>Phase:</span>
+        <strong id="phaseBadge" style="font-family: var(--mono); color: var(--accent);">IDLE</strong>
+      </div>
+      <div class="pill">
+        <span>Pusher:</span>
+        <strong id="pusherBadge" style="font-family: var(--mono); color: var(--ok);">CAR_A</strong>
+      </div>
+      <div class="host-config">
+        <label for="hostInput">Host:</label>
+        <input id="hostInput" type="text" value="192.168.1.35:8765" />
+        <button id="reconnectBtn" type="button">Connect</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Column: Video Feed & Mission/Manual Controls -->
+    <div class="stack">
+      <section class="card">
+        <div class="card-header">
+          <h2>Annotated Vision Stream</h2>
+          <button id="reloadStreamBtn" type="button">Reset Stream</button>
+        </div>
+        <div class="video-box">
+          <img id="videoFeed" alt="Annotated ArUco Camera Stream" />
+          <div id="videoFallback" class="video-fallback">
+            <div><strong>Waiting for WebSocket camera frames</strong></div>
+            <div>Ensure <code>backend.py</code> is running and IP Webcam is streaming.</div>
+            <button id="retryStreamBtn" type="button">Reconnect WS</button>
+          </div>
+        </div>
+        <div class="hint">
+          Markers (4x4_50): ID 0 = Target · ID 1 = Object · ID 2 = Car A · ID 3 = Car B · Magenta dot = Staging point.
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Mission &amp; Cooperative Assist</h2>
+          <span id="missionStatusText" style="font-size: 0.78rem; color: var(--muted);">Mission: Inactive</span>
+        </div>
+        <div class="btn-row">
+          <button id="startBtn" class="primary" type="button">Start Mission</button>
+          <button id="stopBtn" class="danger" type="button">Emergency Stop</button>
+          <button id="callCarBBtn" class="warn" type="button">Call Car B (ESP-NOW)</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Manual Override</h2>
+          <div class="btn-row" role="group" aria-label="Target car">
+            <button type="button" class="target-btn active-target" data-target="A">Car A</button>
+            <button type="button" class="target-btn" data-target="B">Car B</button>
+            <button type="button" class="target-btn" data-target="BOTH">Both</button>
+          </div>
+        </div>
+        <div class="drive-layout">
+          <div class="dpad">
+            <span class="empty"></span>
+            <button type="button" data-cmd="F">▲</button>
+            <span class="empty"></span>
+            <button type="button" data-cmd="L">◀</button>
+            <button type="button" class="danger" data-cmd="S">■</button>
+            <button type="button" data-cmd="R">▶</button>
+            <span class="empty"></span>
+            <button type="button" data-cmd="B">▼</button>
+            <span class="empty"></span>
+          </div>
+          <div>
+            <div style="font-size: 0.82rem; color: var(--muted); margin-bottom: 6px;">
+              Sending manual drive commands pauses autonomous mission mode. You can also use <strong>WASD</strong> or <strong>Arrow Keys</strong> (Space = Stop).
+            </div>
+            <div style="font-family: var(--mono); font-size: 0.78rem; color: var(--accent);">
+              Selected Unit: <span id="selectedUnitLabel">A</span> · Last UDP Cmd: <span id="lastCmdText">S</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Telemetry, 2D Arena Map & Event Console -->
+    <div class="stack">
+      <section class="card">
+        <div class="card-header">
+          <h2>Live Telemetry</h2>
+          <span id="carBFlag" style="font-family: var(--mono); font-size: 0.76rem; color: var(--muted);">Car B Assist: NO</span>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Target (ID 0)</div>
+            <div id="mTarget" class="val">—</div>
+          </div>
+          <div class="metric">
+            <div class="label">Object (ID 1)</div>
+            <div id="mObject" class="val">—</div>
+          </div>
+          <div class="metric">
+            <div class="label">Car A Pose (ID 2)</div>
+            <div id="mCarA" class="val">—</div>
+          </div>
+          <div class="metric">
+            <div class="label">Car B Pos (ID 3)</div>
+            <div id="mCarB" class="val">—</div>
+          </div>
+          <div class="metric">
+            <div class="label">Goal Distance</div>
+            <div id="mGoalDist" class="val">—</div>
+          </div>
+          <div class="metric">
+            <div class="label">Staging / Cmd</div>
+            <div id="mStagingCmd" class="val">— · S</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>2D Coordinate Map</h2>
+          <span style="font-size: 0.74rem; color: var(--muted);">Camera pixel plane</span>
+        </div>
+        <div class="radar-wrap">
+          <canvas id="arenaCanvas" width="640" height="480"></canvas>
+          <div class="legend">
+            <span><i class="swatch" style="background: #38bdf8;"></i>Target (0)</span>
+            <span><i class="swatch" style="background: #f59e0b;"></i>Object (1)</span>
+            <span><i class="swatch" style="background: #22c55e;"></i>Car A (2)</span>
+            <span><i class="swatch" style="background: #a855f7;"></i>Car B (3)</span>
+            <span><i class="swatch" style="background: #e879f9;"></i>Staging</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Event Console</h2>
+          <button id="clearLogBtn" type="button">Clear</button>
+        </div>
+        <div id="logBox" class="log-box">
+          <div class="log-line">[--:--:--] Waiting for backend telemetry...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const DEFAULT_WS_HOST = "192.168.1.35:8765";
+    let ws = null;
+    let reconnectTimer = null;
+    let selectedCarTarget = "A";
+    let localLogs = [];
+
+    let latestTelemetry = {
+      mission_active: false,
+      phase: "IDLE",
+      active_pusher: "CAR_A",
+      car_b_requested: false,
+      last_cmd: "S",
+      target_pos: null,
+      object_pos: null,
+      car_a_pos: null,
+      car_a_angle_deg: null,
+      car_b_pos: null,
+      staging_pos: null,
+      distance_to_goal_px: null,
+      logs: []
+    };
+
+    const hostInput = document.getElementById("hostInput");
+    const wsPill = document.getElementById("wsPill");
+    const wsText = document.getElementById("wsText");
+    const videoFeed = document.getElementById("videoFeed");
+    const videoFallback = document.getElementById("videoFallback");
+    const arenaCanvas = document.getElementById("arenaCanvas");
+    const ctx = arenaCanvas.getContext("2d");
+
+    function getHost() {
+      return (
+        hostInput.value
+          .trim()
+          .replace(/^wss?:\/\//, "")
+          .replace(/^https?:\/\//, "")
+          .replace(/\/+$/, "") || DEFAULT_WS_HOST
+      );
+    }
+
+    function updateFrameFromBase64(b64) {
+      if (!b64) return;
+      videoFeed.src = `data:image/jpeg;base64,${b64}`;
+      videoFallback.classList.add("hidden");
+    }
+
+    function setWsStatus(connected) {
+      wsPill.classList.toggle("connected", connected);
+      wsPill.classList.toggle("disconnected", !connected);
+      wsText.textContent = connected ? "WS Connected" : "WS Disconnected";
+      if (!connected) {
+        videoFallback.classList.remove("hidden");
+      }
+    }
+
+    function connectWebSocket() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+      }
+
+      const host = getHost();
+      const url = `ws://${host}/ws`;
+      ws = new WebSocket(url);
+
+      ws.onopen = () => {
+        setWsStatus(true);
+        appendLocalLog(`Connected to ${url}`);
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.frame) {
+            updateFrameFromBase64(data.frame);
+          }
+          const payload = data.state && typeof data.state === "object" ? data.state : data;
+          latestTelemetry = { ...latestTelemetry, ...payload };
+          renderTelemetry(latestTelemetry);
+          drawArena(latestTelemetry);
+        } catch (err) {
+          appendLocalLog(`Bad JSON payload: ${err.message}`);
+        }
+      };
+
+      ws.onerror = () => {
+        setWsStatus(false);
+      };
+
+      ws.onclose = () => {
+        setWsStatus(false);
+        reconnectTimer = setTimeout(connectWebSocket, 2000);
+      };
+    }
+
+    function resetAndConnect() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      videoFallback.classList.remove("hidden");
+      connectWebSocket();
+    }
+
+    function sendPayload(obj) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        appendLocalLog("Cannot send command: WebSocket not connected.");
+        return;
+      }
+      ws.send(JSON.stringify(obj));
+    }
+
+    function appendLocalLog(msg) {
+      const ts = new Date().toTimeString().slice(0, 8);
+      localLogs.push(`[${ts}] ${msg}`);
+      localLogs = localLogs.slice(-40);
+      renderLogs(latestTelemetry.logs || []);
+    }
+
+    function fmtPt(pt) {
+      if (!Array.isArray(pt) || pt.length < 2) return "—";
+      return `(${Math.round(pt[0])}, ${Math.round(pt[1])})`;
+    }
+
+    function renderTelemetry(d) {
+      document.getElementById("phaseBadge").textContent = d.phase || "IDLE";
+      document.getElementById("pusherBadge").textContent = d.active_pusher || "CAR_A";
+      document.getElementById("missionStatusText").textContent =
+        d.mission_active ? "Mission: Active" : "Mission: Inactive";
+      document.getElementById("carBFlag").textContent =
+        `Car B Assist: ${d.car_b_requested ? "REQUESTED" : "NO"}`;
+      document.getElementById("carBFlag").style.color =
+        d.car_b_requested ? "var(--warn)" : "var(--muted)";
+
+      document.getElementById("mTarget").textContent = fmtPt(d.target_pos);
+      document.getElementById("mObject").textContent = fmtPt(d.object_pos);
+      document.getElementById("mCarA").textContent = Array.isArray(d.car_a_pos)
+        ? `${fmtPt(d.car_a_pos)} ${d.car_a_angle_deg != null ? d.car_a_angle_deg + "°" : ""}`
+        : "—";
+      document.getElementById("mCarB").textContent = fmtPt(d.car_b_pos);
+      document.getElementById("mGoalDist").textContent =
+        d.distance_to_goal_px != null ? `${d.distance_to_goal_px} px` : "—";
+      const stageStr = fmtPt(d.staging_pos);
+      const cmdStr = d.last_cmd || "S";
+      document.getElementById("mStagingCmd").textContent = `${stageStr} · ${cmdStr}`;
+      document.getElementById("lastCmdText").textContent = cmdStr;
+
+      renderLogs(d.logs || []);
+    }
+
+    function renderLogs(serverLogs) {
+      const logBox = document.getElementById("logBox");
+      const combined = serverLogs.length ? serverLogs : localLogs;
+      if (!combined.length) {
+        logBox.innerHTML = `<div class="log-line">[--:--:--] No events yet.</div>`;
+        return;
+      }
+      logBox.innerHTML = combined
+        .slice(-30)
+        .map((line) => `<div class="log-line">${escapeHtml(line)}</div>`)
+        .join("");
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function drawArena(d) {
+      const w = arenaCanvas.width;
+      const h = arenaCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.10)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= w; x += 80) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= h; y += 80) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const target = Array.isArray(d.target_pos) ? d.target_pos : null;
+      const obj = Array.isArray(d.object_pos) ? d.object_pos : null;
+      const stage = Array.isArray(d.staging_pos) ? d.staging_pos : null;
+      const carA = Array.isArray(d.car_a_pos) ? d.car_a_pos : null;
+      const carB = Array.isArray(d.car_b_pos) ? d.car_b_pos : null;
+
+      if (target && obj) {
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(obj[0], obj[1]);
+        ctx.lineTo(target[0], target[1]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (obj && stage) {
+        ctx.strokeStyle = "#e879f9";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(obj[0], obj[1]);
+        ctx.lineTo(stage[0], stage[1]);
+        ctx.stroke();
+      }
+
+      if (stage) {
+        ctx.fillStyle = "#e879f9";
+        ctx.beginPath();
+        ctx.arc(stage[0], stage[1], 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "13px sans-serif";
+        ctx.fillText("STAGE", stage[0] + 10, stage[1] + 4);
+      }
+
+      if (target) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(target[0] - 10, target[1] - 10, 20, 20);
+        ctx.font = "13px sans-serif";
+        ctx.fillText("TARGET (0)", target[0] + 14, target[1] + 4);
+      }
+
+      if (obj) {
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.arc(obj[0], obj[1], 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "13px sans-serif";
+        ctx.fillText("OBJECT (1)", obj[0] + 14, obj[1] + 4);
+      }
+
+      if (carA) {
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.arc(carA[0], carA[1], 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (typeof d.car_a_angle_deg === "number") {
+          const rad = (d.car_a_angle_deg * Math.PI) / 180;
+          const hx = carA[0] + Math.cos(rad) * 28;
+          const hy = carA[1] + Math.sin(rad) * 28;
+          ctx.strokeStyle = "#22c55e";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(carA[0], carA[1]);
+          ctx.lineTo(hx, hy);
+          ctx.stroke();
+        }
+
+        ctx.font = "13px sans-serif";
+        ctx.fillText("CAR A (2)", carA[0] + 14, carA[1] - 8);
+      }
+
+      if (carB) {
+        ctx.fillStyle = "#a855f7";
+        ctx.beginPath();
+        ctx.arc(carB[0], carB[1], 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "13px sans-serif";
+        ctx.fillText("CAR B (3)", carB[0] + 14, carB[1] - 8);
+      }
+    }
+
+    document.getElementById("startBtn").addEventListener("click", () => {
+      sendPayload({ action: "START_MISSION" });
+    });
+
+    document.getElementById("stopBtn").addEventListener("click", () => {
+      sendPayload({ action: "STOP" });
+    });
+
+    document.getElementById("callCarBBtn").addEventListener("click", () => {
+      sendPayload({ action: "CALL_CAR_B" });
+    });
+
+    document.getElementById("reloadStreamBtn").addEventListener("click", resetAndConnect);
+    document.getElementById("reconnectBtn").addEventListener("click", resetAndConnect);
+    document.getElementById("retryStreamBtn").addEventListener("click", resetAndConnect);
+
+    document.getElementById("clearLogBtn").addEventListener("click", () => {
+      localLogs = [];
+      latestTelemetry.logs = [];
+      renderLogs([]);
+    });
+
+    document.querySelectorAll(".target-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".target-btn").forEach((b) => b.classList.remove("active-target"));
+        btn.classList.add("active-target");
+        selectedCarTarget = btn.dataset.target;
+        document.getElementById("selectedUnitLabel").textContent = selectedCarTarget;
+      });
+    });
+
+    document.querySelectorAll(".dpad button[data-cmd]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sendPayload({
+          action: "MANUAL_DRIVE",
+          unit: selectedCarTarget,
+          cmd: btn.dataset.cmd
+        });
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      const keyMap = {
+        ArrowUp: "F",
+        w: "F",
+        W: "F",
+        ArrowDown: "B",
+        s: "B",
+        S: "B",
+        ArrowLeft: "L",
+        a: "L",
+        A: "L",
+        ArrowRight: "R",
+        d: "R",
+        D: "R",
+        " ": "S"
+      };
+      const cmd = keyMap[e.key];
+      if (cmd) {
+        e.preventDefault();
+        sendPayload({ action: "MANUAL_DRIVE", unit: selectedCarTarget, cmd });
+      }
+    });
+
+    drawArena(latestTelemetry);
+    connectWebSocket();
+  </script>
+</body>
+</html>
